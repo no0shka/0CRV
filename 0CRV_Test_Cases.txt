@@ -1,0 +1,268 @@
+0CRV TEST CASES
+Version 1.0
+
+Valid programs must be accepted. Invalid programs must be rejected.
+The type in brackets is the stage that should reject it.
+
+======================================
+A. VALID PROGRAMS
+======================================
+
+Test 1 - Integer declaration
+int x = 10;
+
+Test 2 - Float declaration
+float price = 5.5;
+
+Test 3 - Boolean declaration
+bool passed = true;
+bool failed = false;
+
+Test 4 - Assignment
+int x = 10;
+x = 25;
+
+Test 5 - Int stored in float
+int i = 2;
+float f = i;
+
+Test 6 - Operator precedence
+int r = 2 + 3 * 4;
+print(r);
+
+Test 7 - Parentheses
+int r = (2 + 3) * 4;
+print(r);
+
+Test 8 - Modulo
+int r = 10 % 3;
+print(r);
+
+Test 9 - Unary minus
+int x = 5;
+int y = -x;
+
+Test 10 - If
+int age = 20;
+if (age >= 18) {
+    print(age);
+}
+
+Test 11 - If / else
+int x = 5;
+if (x > 10) {
+    print(1);
+} else {
+    print(0);
+}
+
+Test 12 - Logical operators
+int x = 5;
+bool ok = x > 0 && x < 10;
+if (!ok || false) {
+    print(1);
+}
+
+Test 13 - While loop
+int i = 0;
+while (i < 5) {
+    print(i);
+    i = i + 1;
+}
+
+Test 14 - If inside while
+int i = 0;
+while (i < 3) {
+    if (i != 1) {
+        print(i);
+    }
+    i = i + 1;
+}
+
+Test 15 - Empty block
+if (true) {
+}
+
+Test 16 - Comment
+int x = 1; // this is ignored
+print(x);
+
+======================================
+B. INVALID PROGRAMS
+======================================
+
+Lexical errors (scanner)
+
+Test 17 - Invalid character
+int x = 10 @ 2;
+
+Test 18 - Identifier starts with a digit
+int 5x = 10;
+
+Test 19 - Float without digits after the dot
+float f = 5.;
+
+Syntax errors (parser)
+
+Test 20 - Missing value
+int x = ;
+
+Test 21 - Missing semicolon
+int x = 10
+
+Test 22 - Missing closing parenthesis
+if (x > 5 {
+    print(x);
+}
+
+Test 23 - Missing closing brace
+while (x < 5) {
+    print(x);
+
+Test 24 - Empty print
+print();
+
+Test 25 - If without braces
+if (x > 5)
+    print(x);
+
+Test 26 - While without braces
+while (x < 5) print(x);
+
+Test 27 - Unsupported type
+number name = 10;
+
+Test 28 - Declaration without value
+int x;
+
+Test 29 - Two operators in a row
+int x = 10 + * 2;
+
+Test 30 - Missing right operand
+int r = 10 / ;
+
+Test 31 - Keyword used as a name
+int while = 5;
+
+Semantic errors (after parsing)
+
+Test 32 - Undeclared variable
+print(y);
+
+Test 33 - Declared twice
+int x = 1;
+int x = 2;
+
+Test 34 - Used outside its block
+if (true) {
+    int inner = 1;
+}
+print(inner);
+
+Test 35 - Float stored in int
+int x = 5.5;
+
+Test 36 - Bool stored in int
+int x = true;
+
+Test 37 - Int condition
+int x = 1;
+if (x) {
+    print(x);
+}
+
+Test 38 - Arithmetic on bool
+bool a = true;
+int x = a + 1;
+
+Test 39 - Logical operator on int
+int a = 1;
+int b = 2;
+bool r = a && b;
+
+Test 40 - Modulo on float
+float f = 5.5;
+float r = f % 2;
+
+======================================
+C. FOR LOOP AND STRING
+======================================
+
+Valid
+
+Test 41 - For loop
+for (int i = 0; i < 5; i = i + 1) {
+    print(i);
+}
+
+Test 42 - For loop with an existing variable
+int i = 0;
+for (i = 10; i > 0; i = i - 2) {
+    print(i);
+}
+
+Test 43 - For inside if
+if (true) {
+    for (int j = 0; j < 3; j = j + 1) {
+        print(j);
+    }
+}
+
+Test 44 - String declaration and print
+string name = "hello";
+print(name);
+
+Test 45 - Empty string
+string s = "";
+
+Test 46 - String assignment and comparison
+string a = "yes";
+string b = "no";
+b = a;
+if (a == b) {
+    print(a);
+}
+
+Invalid
+
+Test 47 - For without braces (syntax)
+for (int i = 0; i < 5; i = i + 1)
+    print(i);
+
+Test 48 - For missing a part (syntax)
+for (int i = 0; i < 5) {
+    print(i);
+}
+
+Test 49 - For with semicolon at the end of the update (syntax)
+for (int i = 0; i < 5; i = i + 1;) {
+    print(i);
+}
+
+Test 50 - String without closing quote (lexical)
+string s = "hello;
+
+Test 51 - For variable used after the loop (semantic)
+for (int i = 0; i < 3; i = i + 1) {
+    print(i);
+}
+print(i);
+
+Test 52 - For condition is not bool (semantic)
+for (int i = 0; i; i = i + 1) {
+    print(i);
+}
+
+Test 53 - String stored in int (semantic)
+int x = "5";
+
+Test 54 - Int stored in string (semantic)
+string s = 5;
+
+Test 55 - Joining strings (semantic)
+string a = "hi";
+string b = a + "!";
+
+Test 56 - Comparing string with int (semantic)
+string a = "5";
+bool r = a == 5;

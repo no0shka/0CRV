@@ -1,0 +1,111 @@
+0CRV GRAMMAR DESIGN
+Version 1.0
+
+Names in UPPERCASE are tokens returned by the scanner.
+Names in PascalCase are grammar rules.
+The symbol | means "or". Epsilon means empty.
+
+1. PROGRAM
+Program -> StatementList
+
+StatementList -> epsilon
+               | StatementList Statement
+
+2. STATEMENTS
+Statement -> Declaration
+           | Assignment
+           | PrintStatement
+           | IfStatement
+           | WhileStatement
+           | ForStatement
+           | Block
+
+Declaration -> Type ID ASSIGN Expression SEMICOLON
+
+Type -> INT
+      | FLOAT
+      | BOOL
+      | STRING
+
+Assignment -> ID ASSIGN Expression SEMICOLON
+
+PrintStatement -> PRINT LPAREN Expression RPAREN SEMICOLON
+
+IfStatement -> IF LPAREN Expression RPAREN Block
+             | IF LPAREN Expression RPAREN Block ELSE Block
+
+WhileStatement -> WHILE LPAREN Expression RPAREN Block
+
+ForStatement -> FOR LPAREN ForInit SEMICOLON Expression SEMICOLON ForUpdate RPAREN Block
+
+ForInit -> Type ID ASSIGN Expression
+         | ID ASSIGN Expression
+
+ForUpdate -> ID ASSIGN Expression
+
+Block -> LBRACE StatementList RBRACE
+
+3. EXPRESSIONS (lowest precedence first)
+Expression -> LogicalOr
+
+LogicalOr -> LogicalOr OR LogicalAnd
+           | LogicalAnd
+
+LogicalAnd -> LogicalAnd AND Equality
+            | Equality
+
+Equality -> Equality EQ Relational
+          | Equality NE Relational
+          | Relational
+
+Relational -> Relational LT Additive
+            | Relational LE Additive
+            | Relational GT Additive
+            | Relational GE Additive
+            | Additive
+
+Additive -> Additive PLUS Multiplicative
+          | Additive MINUS Multiplicative
+          | Multiplicative
+
+Multiplicative -> Multiplicative MULT Unary
+                | Multiplicative DIV Unary
+                | Multiplicative MOD Unary
+                | Unary
+
+Unary -> MINUS Unary
+       | NOT Unary
+       | Primary
+
+Primary -> ID
+         | INT_LITERAL
+         | FLOAT_LITERAL
+         | STRING_LITERAL
+         | TRUE
+         | FALSE
+         | LPAREN Expression RPAREN
+
+4. NOTES
+- Conditions are normal expressions. The rule that if/while conditions must be bool is checked after parsing (semantic check), not in the grammar.
+- if, else, while, and for always take a Block, so there is no dangling-else problem.
+- An empty program and an empty block are valid.
+
+5. TOKENS
+int -> INT            +  -> PLUS          (  -> LPAREN
+float -> FLOAT        -  -> MINUS         )  -> RPAREN
+bool -> BOOL          *  -> MULT          {  -> LBRACE
+string -> STRING      /  -> DIV           }  -> RBRACE
+if -> IF              %  -> MOD           ;  -> SEMICOLON
+else -> ELSE          == -> EQ            =  -> ASSIGN
+while -> WHILE        != -> NE
+for -> FOR            <  -> LT            && -> AND
+print -> PRINT        <= -> LE            || -> OR
+true -> TRUE          >  -> GT            !  -> NOT
+false -> FALSE        >= -> GE
+identifier -> ID
+10      -> INT_LITERAL
+3.14    -> FLOAT_LITERAL
+"hello" -> STRING_LITERAL
+
+The scanner must match two-character operators (>=, <=, ==, !=, &&, ||) before single-character ones.
+Whitespace and comments are ignored and produce no tokens.
