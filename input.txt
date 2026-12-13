@@ -1,0 +1,33 @@
+
+int age = 20;
+float price = 15.5;
+bool isReady = true;
+string name = "Roqaia";
+
+int x = 0;
+int y = 007;
+int z = 5x;
+float a = 5.;
+float b = 3.14;
+
+print(age);
+print(name);
+print(endl);
+
+if (age >= 18 && isReady) {
+    age = age + 1;
+}
+
+// This is a comment
+
+int result = 10 @ 2;
+string message = "Hello\nWorld";
+string text = "Unclosed string;
+
+
+
+
+float x=.5;
+2||3
+ int x
+int 5x
