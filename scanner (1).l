@@ -5,9 +5,7 @@
 #include <string.h>
 #include "y.tab.h"
 #include "symbol_table.h"      
-
 int had_error = 0;
-
 
 char *copyText(const char *text)
 {
@@ -19,11 +17,11 @@ char *copyText(const char *text)
     return copy;
 }
 
-/* ===== helpers for the symbol table (symbol_table.c does the real work) ===== */
-int pending_type = -1;        /* type seen in a declaration, waiting for its ID  */
-int after_for = 0;            /* 1 right after the 'for' keyword                 */
-int has_for_var = 0;          /* a loop variable is waiting for its '{'          */
-char for_var[100];            /* name of that loop variable                      */
+
+int pending_type = -1;       
+int after_for = 0;            
+int has_for_var = 0;          
+char for_var[100];            
 %}
 
 %option noyywrap yylineno
@@ -35,10 +33,10 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 
 %%
 
-"int"           { pending_type = TYPE_INT; return INT; }
-"float"         { pending_type = TYPE_FLOAT; return FLOAT; }
-"bool"          { pending_type = TYPE_BOOL; return BOOL; }
-"string"        { pending_type = TYPE_STRING; return STRING; }
+"int"           { pending_type = TYPE_INT; after_for = 0; return INT; }
+"float"         { pending_type = TYPE_FLOAT; after_for = 0; return FLOAT; }
+"bool"          { pending_type = TYPE_BOOL; after_for = 0; return BOOL; }
+"string"        { pending_type = TYPE_STRING; after_for = 0; return STRING; }
 
 "if"            { return IF; }
 "else"          { return ELSE; }
@@ -70,9 +68,9 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 "%"             { return MOD; }
 
 "!"             { return NOT; }
-"="             { return ASSIGN; }
+"="             { pending_type = -1; return ASSIGN; }   
 
-";"             { pending_type = -1; return SEMICOLON; }
+";"             { pending_type = -1; after_for = 0; has_for_var = 0; return SEMICOLON; }
 ","             { return COMMA; }
 
 "("             { return LPAREN; }
@@ -80,10 +78,11 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 
 "{"             {
     enterScope();                                  
-    if (has_for_var) {                             
+    if (has_for_var) {                           
         addSymbol(for_var, TYPE_INT, 1);
         has_for_var = 0;
     }
+    after_for = 0;
     return LBRACE;
 }
 "}"             { exitScope(); return RBRACE; }
@@ -97,7 +96,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         "Lexical error at line %d: Invalid number '%s'\n",
         yylineno, yytext);
     had_error = 1;
-    return INVALID_TOKEN;
+    pending_type = -1; after_for = 0; return INVALID_TOKEN;
 }
 
 0[0-9]+ {
@@ -105,7 +104,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         "Lexical error at line %d: Leading zeros are not allowed '%s'\n",
         yylineno, yytext);
     had_error = 1;
-    return INVALID_TOKEN;
+    pending_type = -1; after_for = 0; return INVALID_TOKEN;
 }
 
 \"[^\"\\\n]*\\[^\"\n]*\" {
@@ -113,7 +112,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         "Lexical error at line %d: Escape characters are not supported\n",
         yylineno);
     had_error = 1;
-    return INVALID_TOKEN;
+    pending_type = -1; after_for = 0; return INVALID_TOKEN;
 }
 
 \"[^\"\\\n]*\" {
@@ -126,7 +125,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         "Lexical error at line %d: Unterminated string\n",
         yylineno);
     had_error = 1;
-    return INVALID_TOKEN;
+    pending_type = -1; after_for = 0; return INVALID_TOKEN;
 }
 
 [0-9]+\. {
@@ -134,7 +133,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         "Lexical error at line %d: Invalid float '%s'\n",
         yylineno, yytext);
     had_error = 1;
-    return INVALID_TOKEN;
+    pending_type = -1; after_for = 0; return INVALID_TOKEN;
 }
 
 {FLOAT_NUM} {
@@ -148,12 +147,22 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 }
 
 {ID} {
-    if (pending_type != -1) {                      
-        addSymbol(yytext, (DataType)pending_type, 0);
+    /* names longer than the symbol table can hold are a lexical error */
+    if (yyleng >= MAX_NAME_LENGTH) {
+        fprintf(stderr,
+            "Lexical error at line %d: Identifier is too long (max %d characters)\n",
+            yylineno, MAX_NAME_LENGTH - 1);
+        had_error = 1;
+        pending_type = -1; after_for = 0; return INVALID_TOKEN;
+    }
+
+    if (pending_type != -1) {                     
+        addSymbol(yytext, (DataType)pending_type, 0);   
         pending_type = -1;
+        after_for = 0;                           
     }
     else if (after_for) {                         
-        strcpy(for_var, yytext);
+        strcpy(for_var, yytext);                  
         has_for_var = 1;
         after_for = 0;
     }
@@ -167,7 +176,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         "Lexical error at line %d: Invalid character '%s'\n",
         yylineno, yytext);
     had_error = 1;
-    return INVALID_TOKEN;
+    pending_type = -1; after_for = 0; return INVALID_TOKEN;
 }
 
 %%
