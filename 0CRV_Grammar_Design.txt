@@ -1,6 +1,8 @@
 0CRV GRAMMAR DESIGN
 Version 1.0
 
+This file defines the sentence structure of 0CRV: statements (declaration, assignment, print, if, while, for, block) and expressions with their operator precedence. The last section lists the token names shared by the scanner and the parser.
+
 Names in UPPERCASE are tokens returned by the scanner.
 Names in PascalCase are grammar rules.
 The symbol | means "or". Epsilon means empty.
@@ -30,18 +32,14 @@ Type -> INT
 Assignment -> ID ASSIGN Expression SEMICOLON
 
 PrintStatement -> PRINT LPAREN Expression RPAREN SEMICOLON
+               | PRINT LPAREN ENDL RPAREN SEMICOLON
 
 IfStatement -> IF LPAREN Expression RPAREN Block
              | IF LPAREN Expression RPAREN Block ELSE Block
 
 WhileStatement -> WHILE LPAREN Expression RPAREN Block
 
-ForStatement -> FOR LPAREN ForInit SEMICOLON Expression SEMICOLON ForUpdate RPAREN Block
-
-ForInit -> Type ID ASSIGN Expression
-         | ID ASSIGN Expression
-
-ForUpdate -> ID ASSIGN Expression
+ForStatement -> FOR LPAREN ID IN RANGE LPAREN Expression COMMA Expression RPAREN RPAREN Block
 
 Block -> LBRACE StatementList RBRACE
 
@@ -87,6 +85,8 @@ Primary -> ID
 
 4. NOTES
 - Conditions are normal expressions. The rule that if/while conditions must be bool is checked after parsing (semantic check), not in the grammar.
+- The same applies to for: the grammar accepts any expression inside range( ), and the semantic check requires int.
+- endl is accepted only inside print( ), so it is not part of Expression.
 - if, else, while, and for always take a Block, so there is no dangling-else problem.
 - An empty program and an empty block are valid.
 
@@ -96,12 +96,15 @@ float -> FLOAT        -  -> MINUS         )  -> RPAREN
 bool -> BOOL          *  -> MULT          {  -> LBRACE
 string -> STRING      /  -> DIV           }  -> RBRACE
 if -> IF              %  -> MOD           ;  -> SEMICOLON
-else -> ELSE          == -> EQ            =  -> ASSIGN
-while -> WHILE        != -> NE
-for -> FOR            <  -> LT            && -> AND
-print -> PRINT        <= -> LE            || -> OR
-true -> TRUE          >  -> GT            !  -> NOT
-false -> FALSE        >= -> GE
+else -> ELSE          == -> EQ            ,  -> COMMA
+while -> WHILE        != -> NE            =  -> ASSIGN
+for -> FOR            <  -> LT
+in -> IN              <= -> LE            && -> AND
+range -> RANGE        >  -> GT            || -> OR
+print -> PRINT        >= -> GE            !  -> NOT
+endl -> ENDL
+true -> TRUE
+false -> FALSE
 identifier -> ID
 10      -> INT_LITERAL
 3.14    -> FLOAT_LITERAL

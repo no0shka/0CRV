@@ -1,8 +1,9 @@
 0CRV TEST CASES
 Version 1.0
 
+Sample programs for testing the 0CRV compiler: A (valid programs), B (invalid programs: lexical, syntax, semantic), and C (for loop, string, and endl).
 Valid programs must be accepted. Invalid programs must be rejected.
-The type in brackets is the stage that should reject it.
+The type in brackets is the stage that should reject it: lexical (scanner), syntax (parser), semantic (meaning check after parsing).
 
 ======================================
 A. VALID PROGRAMS
@@ -185,25 +186,27 @@ float f = 5.5;
 float r = f % 2;
 
 ======================================
-C. FOR LOOP AND STRING
+C. FOR LOOP, STRING, AND ENDL
 ======================================
 
 Valid
 
 Test 41 - For loop
-for (int i = 0; i < 5; i = i + 1) {
+for (i in range(0, 5)) {
     print(i);
+    print(endl);
 }
 
-Test 42 - For loop with an existing variable
-int i = 0;
-for (i = 10; i > 0; i = i - 2) {
-    print(i);
+Test 42 - For loop with variables as bounds
+int start = 2;
+int stop = 6;
+for (k in range(start, stop + 1)) {
+    print(k);
 }
 
 Test 43 - For inside if
 if (true) {
-    for (int j = 0; j < 3; j = j + 1) {
+    for (j in range(0, 3)) {
         print(j);
     }
 }
@@ -223,46 +226,84 @@ if (a == b) {
     print(a);
 }
 
+Test 47 - Print on the same line, then a new line
+int x = 5;
+print("x = ");
+print(x);
+print(endl);
+
+Test 48 - Two loops using the same variable name
+for (i in range(0, 2)) {
+    print(i);
+}
+for (i in range(0, 2)) {
+    print(i);
+}
+
 Invalid
 
-Test 47 - For without braces (syntax)
-for (int i = 0; i < 5; i = i + 1)
+Test 49 - For without braces (syntax)
+for (i in range(0, 5))
     print(i);
 
-Test 48 - For missing a part (syntax)
-for (int i = 0; i < 5) {
-    print(i);
-}
-
-Test 49 - For with semicolon at the end of the update (syntax)
-for (int i = 0; i < 5; i = i + 1;) {
+Test 50 - For missing the end value (syntax)
+for (i in range(0)) {
     print(i);
 }
 
-Test 50 - String without closing quote (lexical)
+Test 51 - For with int before the variable (syntax)
+for (int i in range(0, 5)) {
+    print(i);
+}
+
+Test 52 - For written in the C style (syntax)
+for (int i = 0; i < 5; i = i + 1) {
+    print(i);
+}
+
+Test 53 - Missing parenthesis in range (syntax)
+for (i in range(0, 5) {
+    print(i);
+}
+
+Test 54 - endl outside print (syntax)
+endl;
+
+Test 55 - endl used as a value (syntax)
+int x = endl;
+
+Test 56 - print with endl and no semicolon (syntax)
+print(endl)
+
+Test 57 - String without closing quote (lexical)
 string s = "hello;
 
-Test 51 - For variable used after the loop (semantic)
-for (int i = 0; i < 3; i = i + 1) {
+Test 58 - Loop variable used after the loop (semantic)
+for (i in range(0, 3)) {
     print(i);
 }
 print(i);
 
-Test 52 - For condition is not bool (semantic)
-for (int i = 0; i; i = i + 1) {
+Test 59 - Range bounds are not int (semantic)
+for (i in range(0.5, 3)) {
     print(i);
 }
 
-Test 53 - String stored in int (semantic)
+Test 60 - Loop variable assigned inside the loop (semantic)
+for (i in range(0, 3)) {
+    i = 5;
+}
+
+Test 61 - String stored in int (semantic)
 int x = "5";
 
-Test 54 - Int stored in string (semantic)
+Test 62 - Int stored in string (semantic)
 string s = 5;
 
-Test 55 - Joining strings (semantic)
+Test 63 - Joining strings (semantic)
 string a = "hi";
 string b = a + "!";
 
-Test 56 - Comparing string with int (semantic)
+Test 64 - Comparing string with int (semantic)
 string a = "5";
 bool r = a == 5;

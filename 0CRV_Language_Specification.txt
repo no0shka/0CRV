@@ -2,10 +2,10 @@
 Language Specification - Version 1.0
 
 1. INTRODUCTION
-0CRV is a simple C-style programming language. It supports variables, arithmetic, boolean logic, if/else, while loops, and printing output. A program is a list of statements executed from top to bottom.
+0CRV is a simple C-style programming language. It supports variables (int, float, bool, string), arithmetic, boolean logic, if/else, while loops, for loops over a range of numbers, and printing output. A program is a list of statements executed from top to bottom.
 
 2. KEYWORDS
-int, float, bool, string, if, else, while, for, print, true, false
+int, float, bool, string, if, else, while, for, in, range, print, endl, true, false
 Keywords are case-sensitive and cannot be used as variable names.
 
 3. DATA TYPES
@@ -48,6 +48,7 @@ Operators on the same level are evaluated left to right.
 
 7. OTHER SYMBOLS
 Statement end: ;
+Comma:         ,
 Parentheses:   ( )
 Block:         { }
 Comment:       // text until end of the line
@@ -57,8 +58,15 @@ Declaration (a value is required):
     int x = 10;
 Assignment:
     x = 20;
-Print:
+Print (writes the value, without starting a new line):
     print(x);
+New line:
+    print(endl);
+Example:
+    print("x = ");
+    print(x);
+    print(endl);
+    Output: x = 5   (followed by a new line)
 If:
     if (x > 5) {
         print(x);
@@ -74,11 +82,14 @@ While:
         x = x + 1;
     }
 For:
-    for (int i = 0; i < 5; i = i + 1) {
+    for (i in range(0, 5)) {
         print(i);
+        print(endl);
     }
-    The first part is a declaration or an assignment, the second is the condition,
-    the third is an assignment. They are separated by ; and have no ; at the end.
+    i takes the values 0, 1, 2, 3, 4 (the start is included, the end is not).
+    i is created automatically as an int. Do not write int before it.
+    If the start is not smaller than the end, the loop does not run.
+    The start and end are calculated once, before the loop begins.
 
 The body of if, else, while, and for must always be inside { }.
 
@@ -87,8 +98,10 @@ The body of if, else, while, and for must always be inside { }.
 - A variable cannot be declared twice in the same block.
 - A variable declared inside { } can only be used inside that block.
 - The value must match the variable type. The only exception: an int value can be stored in a float variable.
-- The condition of if, while, and for must be a bool (example: x > 5).
-- A variable declared in the first part of a for loop can only be used inside that loop.
+- The condition of if and while must be a bool (example: x > 5).
+- The start and end inside range( ) must be int.
+- The loop variable of a for loop is an int and can only be used inside that loop. It cannot be assigned a new value inside the loop.
+- endl can only be used inside print( ).
 - Strings can be declared, assigned, printed, and compared with == and !=. Nothing else works on strings (no +, no <, etc.).
 - Strings cannot be mixed with other types.
 - Arithmetic works on int and float only. % works on int only.
@@ -102,4 +115,4 @@ Syntax error:    wrong sentence structure.              Example: int x = 10
 Semantic error:  breaks a rule from section 9.          Example: int x = true;
 
 11. NOT SUPPORTED IN VERSION 1.0
-Arrays, functions, else if, joining strings, escape characters in strings, declaration without a value.
+Arrays, functions, else if, joining strings, escape characters in strings, declaration without a value, for loops with a custom condition or step (use while instead), reading input.
