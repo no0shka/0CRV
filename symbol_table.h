@@ -1,6 +1,8 @@
 #ifndef SYMBOL_TABLE_H
 #define SYMBOL_TABLE_H
 
+#include <stdio.h>
+
 #define MAX_SYMBOLS 1000
 #define MAX_NAME_LENGTH 100
 
@@ -19,15 +21,14 @@ typedef struct {
 } Symbol;
 
 void initSymbolTable(void);
-
 int addSymbol(const char *name, DataType type, int is_for_variable);
-
 Symbol *lookupSymbol(const char *name);
-
 void enterScope(void);
-
 void exitScope(void);
-
 int getCurrentScope(void);
+
+void closeSymbolTable(void);
+
+extern int semantic_error;
 
 #endif
