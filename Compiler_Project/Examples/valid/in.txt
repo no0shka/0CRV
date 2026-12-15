@@ -1,0 +1,22 @@
+// Example program for our MiniLang
+int x = 20;
+int y = 5;
+x = x + y * 2;
+print(x);
+
+if (3 > 4):
+    int z = 20;
+    print(z);
+end
+
+if (x >= 30):
+    print(1);
+else:
+    print(0);
+end
+
+int i = 3;
+while (i > 0):
+    print(i);
+    i = i - 1;
+end
