@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "y.tab.h"
-#include "symbol_table.h"      
+#include "symbol_table.h"
 int had_error = 0;
 
 char *copyText(const char *text)
@@ -17,11 +17,10 @@ char *copyText(const char *text)
     return copy;
 }
 
-
-int pending_type = -1;       
-int after_for = 0;            
-int has_for_var = 0;          
-char for_var[100];            
+int pending_type = -1;
+int after_for = 0;
+int has_for_var = 0;
+char for_var[100];
 %}
 
 %option noyywrap yylineno
@@ -68,7 +67,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 "%"             { return MOD; }
 
 "!"             { return NOT; }
-"="             { pending_type = -1; return ASSIGN; }   
+"="             { pending_type = -1; return ASSIGN; }
 
 ";"             { pending_type = -1; after_for = 0; has_for_var = 0; return SEMICOLON; }
 ","             { return COMMA; }
@@ -77,8 +76,8 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 ")"             { return RPAREN; }
 
 "{"             {
-    enterScope();                                  
-    if (has_for_var) {                           
+    enterScope();
+    if (has_for_var) {
         addSymbol(for_var, TYPE_INT, 1);
         has_for_var = 0;
     }
@@ -147,7 +146,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 }
 
 {ID} {
-    /* names longer than the symbol table can hold are a lexical error */
+
     if (yyleng >= MAX_NAME_LENGTH) {
         fprintf(stderr,
             "Lexical error at line %d: Identifier is too long (max %d characters)\n",
@@ -156,13 +155,13 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         pending_type = -1; after_for = 0; return INVALID_TOKEN;
     }
 
-    if (pending_type != -1) {                     
-        addSymbol(yytext, (DataType)pending_type, 0);   
+    if (pending_type != -1) {
+        addSymbol(yytext, (DataType)pending_type, 0);
         pending_type = -1;
-        after_for = 0;                           
+        after_for = 0;
     }
-    else if (after_for) {                         
-        strcpy(for_var, yytext);                  
+    else if (after_for) {
+        strcpy(for_var, yytext);
         has_for_var = 1;
         after_for = 0;
     }

@@ -1,8 +1,6 @@
 #ifndef SYMBOL_TABLE_H
 #define SYMBOL_TABLE_H
 
-#include <stdio.h>
-
 #define MAX_SYMBOLS 1000
 #define MAX_NAME_LENGTH 100
 

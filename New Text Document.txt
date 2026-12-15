@@ -1,0 +1,56 @@
+%union {
+    int int_value;
+    float float_value;
+    char *string_value;
+    int typ;
+}
+
+
+%token <string_value> ID STRING_LITERAL
+%token <int_value> INT_LITERAL
+%token <float_value> FLOAT_LITERAL
+
+%type <typ> Expression LogicalOr LogicalAnd Equality
+%type <typ> Relational Additive Multiplicative
+%type <typ> Unary Primary dec_id assign_target
+
+
+dec_id:
+    ID
+    {
+        Symbol *s = lookupSymbol($1);
+
+        if (s == NULL) {
+            error_undeclared($1);
+            $$ = T_UNKNOWN;
+        }
+        else $$ = (int)s->type;
+    }
+    ;
+
+
+
+
+assign_target:
+    ID
+    {
+        Symbol *s = lookupSymbol($1);
+
+        if (s == NULL) {
+            error_undeclared($1);
+            $$ = T_UNKNOWN;
+        }
+        else {
+            if (s->is_for_variable) {
+                char buf[256];
+
+                snprintf(buf, sizeof(buf),
+                         "Cannot assign a value to loop variable '%s'", $1);
+
+                sem_error(buf);
+            }
+
+            $$ = (int)s->type;
+        }
+    }
+    ;
