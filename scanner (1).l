@@ -17,10 +17,7 @@ char *copyText(const char *text)
     return copy;
 }
 
-int pending_type = -1;
-int after_for = 0;
-int has_for_var = 0;
-char for_var[100];
+#define LEX_FAIL() do { had_error = 1; return INVALID_TOKEN; } while (0)
 %}
 
 %option noyywrap yylineno
@@ -32,17 +29,14 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 
 %%
 
-"int"           { pending_type = TYPE_INT; after_for = 0; return INT; }
-"float"         { pending_type = TYPE_FLOAT; after_for = 0; return FLOAT; }
-"bool"          { pending_type = TYPE_BOOL; after_for = 0; return BOOL; }
-"string"        { pending_type = TYPE_STRING; after_for = 0; return STRING; }
+"int" { return INT; }
+"float" { return FLOAT; }
+"bool" { return BOOL; }
+"string" { return STRING; }
 
 "if"            { return IF; }
 "else"          { return ELSE; }
 "while"         { return WHILE; }
-"for"           { after_for = 1; return FOR; }
-"in"            { return IN; }
-"range"         { return RANGE; }
 
 "print"         { return PRINT; }
 "endl"          { return ENDL; }
@@ -64,27 +58,19 @@ FLOAT_NUM   [0-9]+"."[0-9]+
 "-"             { return MINUS; }
 "*"             { return MULT; }
 "/"             { return DIV; }
-"%"             { return MOD; }
 
 "!"             { return NOT; }
-"="             { pending_type = -1; return ASSIGN; }
+"="             { return ASSIGN; }
 
-";"             { pending_type = -1; after_for = 0; has_for_var = 0; return SEMICOLON; }
+";"             { return SEMICOLON; }
 ","             { return COMMA; }
 
 "("             { return LPAREN; }
 ")"             { return RPAREN; }
 
-"{"             {
-    enterScope();
-    if (has_for_var) {
-        addSymbol(for_var, TYPE_INT, 1);
-        has_for_var = 0;
-    }
-    after_for = 0;
-    return LBRACE;
-}
-"}"             { exitScope(); return RBRACE; }
+"{" { return LBRACE; }
+
+"}"             { return RBRACE; }
 
 "//".*          { }
 
@@ -94,24 +80,21 @@ FLOAT_NUM   [0-9]+"."[0-9]+
     fprintf(stderr,
         "Lexical error at line %d: Invalid number '%s'\n",
         yylineno, yytext);
-    had_error = 1;
-    pending_type = -1; after_for = 0; return INVALID_TOKEN;
+    LEX_FAIL();
 }
 
 0[0-9]+ {
     fprintf(stderr,
         "Lexical error at line %d: Leading zeros are not allowed '%s'\n",
         yylineno, yytext);
-    had_error = 1;
-    pending_type = -1; after_for = 0; return INVALID_TOKEN;
+    LEX_FAIL();
 }
 
 \"[^\"\\\n]*\\[^\"\n]*\" {
     fprintf(stderr,
         "Lexical error at line %d: Escape characters are not supported\n",
         yylineno);
-    had_error = 1;
-    pending_type = -1; after_for = 0; return INVALID_TOKEN;
+    LEX_FAIL();
 }
 
 \"[^\"\\\n]*\" {
@@ -123,16 +106,14 @@ FLOAT_NUM   [0-9]+"."[0-9]+
     fprintf(stderr,
         "Lexical error at line %d: Unterminated string\n",
         yylineno);
-    had_error = 1;
-    pending_type = -1; after_for = 0; return INVALID_TOKEN;
+    LEX_FAIL();
 }
 
 [0-9]+\. {
     fprintf(stderr,
         "Lexical error at line %d: Invalid float '%s'\n",
         yylineno, yytext);
-    had_error = 1;
-    pending_type = -1; after_for = 0; return INVALID_TOKEN;
+    LEX_FAIL();
 }
 
 {FLOAT_NUM} {
@@ -151,19 +132,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
         fprintf(stderr,
             "Lexical error at line %d: Identifier is too long (max %d characters)\n",
             yylineno, MAX_NAME_LENGTH - 1);
-        had_error = 1;
-        pending_type = -1; after_for = 0; return INVALID_TOKEN;
-    }
-
-    if (pending_type != -1) {
-        addSymbol(yytext, (DataType)pending_type, 0);
-        pending_type = -1;
-        after_for = 0;
-    }
-    else if (after_for) {
-        strcpy(for_var, yytext);
-        has_for_var = 1;
-        after_for = 0;
+        LEX_FAIL();
     }
 
     yylval.string_value = copyText(yytext);
@@ -174,8 +143,7 @@ FLOAT_NUM   [0-9]+"."[0-9]+
     fprintf(stderr,
         "Lexical error at line %d: Invalid character '%s'\n",
         yylineno, yytext);
-    had_error = 1;
-    pending_type = -1; after_for = 0; return INVALID_TOKEN;
+    LEX_FAIL();
 }
 
 %%

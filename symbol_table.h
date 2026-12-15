@@ -15,11 +15,10 @@ typedef struct {
     char name[MAX_NAME_LENGTH];
     DataType type;
     int scope;
-    int is_for_variable;
 } Symbol;
 
 void initSymbolTable(void);
-int addSymbol(const char *name, DataType type, int is_for_variable);
+int addSymbol(const char *name, DataType type);
 Symbol *lookupSymbol(const char *name);
 void enterScope(void);
 void exitScope(void);

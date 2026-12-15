@@ -21,9 +21,7 @@ static const char *typeName(DataType t) {
 
 static void logSymbol(const Symbol *s) {
     if (symbolLog)
-        fprintf(symbolLog, "%-20s %-8s %-6d %s\n",
-                s->name, typeName(s->type), s->scope,
-                s->is_for_variable ? "yes" : "no");
+        fprintf(symbolLog, "%-20s %-8s %-6d\n", s->name, typeName(s->type), s->scope);
 }
 
 void initSymbolTable(void) {
@@ -33,11 +31,11 @@ void initSymbolTable(void) {
     symbolLog = fopen("symbol_table.txt", "w");
     if (symbolLog) {
         fprintf(symbolLog, "========== SYMBOL TABLE ==========\n");
-        fprintf(symbolLog, "%-20s %-8s %-6s %s\n", "Name", "Type", "Scope", "ForVar");
+        fprintf(symbolLog, "%-20s %-8s %-6s\n", "Name", "Type", "Scope");
     }
 }
 
-int addSymbol(const char *name, DataType type, int is_for_variable) {
+int addSymbol(const char *name, DataType type) {
 
     if (symbolCount >= MAX_SYMBOLS) {
         fprintf(stderr, "Error at line %d: Symbol Table is full.\n", yylineno);
@@ -66,7 +64,6 @@ int addSymbol(const char *name, DataType type, int is_for_variable) {
     strcpy(symbolTable[symbolCount].name, name);
     symbolTable[symbolCount].type = type;
     symbolTable[symbolCount].scope = currentScope;
-    symbolTable[symbolCount].is_for_variable = is_for_variable;
 
     symbolCount++;
     return 1;

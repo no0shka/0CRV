@@ -1,68 +1,74 @@
 %{
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdarg.h>
 #include "symbol_table.h"
-#include "ast.h"
 
 extern int yylex(void);
 extern FILE *yyin;
+extern void yyrestart(FILE *input_file);
 extern int yylineno;
-extern int had_error;
-
+extern int had_error;       /* defined in the scanner */
 void yyerror(const char *s);
 
+extern FILE *yyout;
+int syntax_error_flag = 0;
 #define T_UNKNOWN (-1)
 
-static Expr *new_expr(ExprKind kind, int line)
+typedef enum {
+    K_INT, K_FLOAT, K_STRING, K_BOOL, K_VAR, K_UNARY, K_BINARY,
+    K_DECL, K_ASSIGN, K_PRINT, K_IF, K_WHILE, K_BLOCK
+} NodeKind;
+
+typedef struct Node {
+    NodeKind kind;
+    int type;
+    int line;
+    int op;
+    long long ival;
+    double fval;
+    int bval;
+    char *sval;
+    struct Node *a, *b, *c, *next;
+} Node;
+
+static Node *new_node(NodeKind kind)
 {
-    Expr *e = (Expr *)calloc(1, sizeof(Expr));
-    e->kind = kind; e->line = line;
-    return e;
+    Node *n = calloc(1, sizeof(Node));
+    n->kind = kind;
+    n->line = yylineno;
+    n->type = T_UNKNOWN;
+    return n;
 }
 
-static Expr *new_binary(int op, Expr *l, Expr *r)
+static int type_of(void *p)
 {
-    Expr *e = new_expr(EX_BINARY, yylineno);
-    e->op = op; e->l = l; e->r = r;
-    return e;
+    Node *n = (Node *)p;
+    return n ? n->type : T_UNKNOWN;
 }
 
-static Expr *new_unary(int op, Expr *x)
+static Node *append_node(Node *list, Node *item)
 {
-    Expr *e = new_expr(EX_UNARY, yylineno);
-    e->op = op; e->l = x;
-    return e;
-}
-
-static Stmt *new_stmt(StmtKind kind)
-{
-    Stmt *s = (Stmt *)calloc(1, sizeof(Stmt));
-    s->kind = kind; s->line = yylineno;
-    return s;
-}
-
-static Stmt *append_stmt(Stmt *list, Stmt *s)
-{
-    Stmt *t;
-    if (list == NULL) { s->next = NULL; return s; }
+    Node *t;
+    if (item == NULL) return list;
+    if (list == NULL) { item->next = NULL; return item; }
     for (t = list; t->next != NULL; t = t->next) { }
-    t->next = s; s->next = NULL;
+    t->next = item;
+    item->next = NULL;
     return list;
 }
 
 static char *strip_quotes(const char *s)
 {
     size_t n = strlen(s);
-    char *r = (char *)malloc(n - 1);
-    if (n >= 2) memcpy(r, s + 1, n - 2);
-    r[(n >= 2) ? n - 2 : 0] = '\0';
+    char *r = malloc(n - 1);
+    memcpy(r, s + 1, n - 2);
+    r[n - 2] = '\0';
     return r;
 }
 
-static Stmt *program_root = NULL;
+Node *all_roots[64];
+int roots_count = 0;
 
 static const char *type_name(int t)
 {
@@ -91,19 +97,13 @@ static void error_undeclared(const char *name)
 static int is_known(int t)   { return t != T_UNKNOWN; }
 static int is_numeric(int t) { return t == TYPE_INT || t == TYPE_FLOAT; }
 
-static int numeric_result(int a, int b)
-{
-    return (a == TYPE_FLOAT || b == TYPE_FLOAT) ? TYPE_FLOAT : TYPE_INT;
-}
-
 static void check_compat(int target, int expr)
 {
     char buf[256];
     if (!is_known(target) || !is_known(expr)) return;
     if (target == expr) return;
     if (target == TYPE_FLOAT && expr == TYPE_INT) return;
-    snprintf(buf, sizeof(buf),
-             "Type mismatch: cannot assign %s value to %s variable",
+    snprintf(buf, sizeof(buf), "Type mismatch: cannot assign %s value to %s variable",
              type_name(expr), type_name(target));
     sem_error(buf);
 }
@@ -111,68 +111,96 @@ static void check_compat(int target, int expr)
 static void check_condition(int expr_type, const char *keyword)
 {
     char buf[256];
-    if (!is_known(expr_type)) return;
-    if (expr_type == TYPE_BOOL) return;
+    if (!is_known(expr_type) || expr_type == TYPE_BOOL) return;
     snprintf(buf, sizeof(buf), "'%s' condition must be bool, got %s",
              keyword, type_name(expr_type));
     sem_error(buf);
 }
 
-static void require_bool_operands(int a, int b, const char *op)
+static int bool_binary_type(int a, int b, const char *op)
 {
     char buf[256];
-    if (!is_known(a) || !is_known(b)) return;
-    if (a == TYPE_BOOL && b == TYPE_BOOL) return;
-    snprintf(buf, sizeof(buf), "Operator '%s' requires bool operands", op);
-    sem_error(buf);
+    if (!is_known(a) || !is_known(b)) return T_UNKNOWN;
+    if (a != TYPE_BOOL || b != TYPE_BOOL) {
+        snprintf(buf, sizeof(buf), "Operator '%s' requires bool operands", op);
+        sem_error(buf);
+        return T_UNKNOWN;
+    }
+    return TYPE_BOOL;
+}
+
+static int equality_type(int a, int b)
+{
+    if (!is_known(a) || !is_known(b)) return T_UNKNOWN;
+    if (a != b && !(is_numeric(a) && is_numeric(b))) {
+        sem_error("Equality operands must have the same type");
+        return T_UNKNOWN;
+    }
+    return TYPE_BOOL;
+}
+
+static int relational_type(int a, int b)
+{
+    if (!is_known(a) || !is_known(b)) return T_UNKNOWN;
+    if (!is_numeric(a) || !is_numeric(b)) {
+        sem_error("Relational operands must be numeric");
+        return T_UNKNOWN;
+    }
+    return TYPE_BOOL;
+}
+
+static int numeric_binary_type(int a, int b, const char *op)
+{
+    char buf[256];
+    if (!is_known(a) || !is_known(b)) return T_UNKNOWN;
+    if (!is_numeric(a) || !is_numeric(b)) {
+        snprintf(buf, sizeof(buf), "Operator '%s' requires numeric operands", op);
+        sem_error(buf);
+        return T_UNKNOWN;
+    }
+    return (a == TYPE_FLOAT || b == TYPE_FLOAT) ? TYPE_FLOAT : TYPE_INT;
 }
 
 %}
 
 %define parse.error verbose
 
-%code requires {
-#include "ast.h"
-
-}
-
 %union {
-    int   int_value;
+    int int_value;
     float float_value;
     char *string_value;
-    int   typ;
-    ExprInfo einfo;
-    SymInfo  sym;
-    Stmt *stmtv;
+    void *ptr;
+    int typ;
 }
 
 %token INT FLOAT BOOL STRING
-%token IF ELSE WHILE FOR IN RANGE PRINT ENDL TRUE FALSE
+%token IF ELSE WHILE PRINT ENDL TRUE FALSE
 %token EQ NE GT LT GE LE AND OR
-%token PLUS MINUS MULT DIV MOD NOT ASSIGN
+%token PLUS MINUS MULT DIV NOT ASSIGN
 %token SEMICOLON COMMA LPAREN RPAREN LBRACE RBRACE
 %token <string_value> ID STRING_LITERAL
 %token <int_value>    INT_LITERAL
 %token <float_value>  FLOAT_LITERAL
 %token INVALID_TOKEN
 
-%type <einfo> Expression LogicalOr LogicalAnd Equality Relational
-%type <einfo> Additive Multiplicative Unary Primary
-%type <sym> dec_id assign_target
+%type <ptr> Expression LogicalOr LogicalAnd Equality Relational
+%type <ptr> Additive Multiplicative Unary Primary
+%type <ptr> StatementList Statement Declaration Assignment
+%type <ptr> PrintStatement IfStatement WhileStatement Block
 %type <typ> Type
-%type <stmtv> StatementList Statement Declaration Assignment
-%type <stmtv> PrintStatement IfStatement WhileStatement ForStatement Block
 
 %%
 
 Program:
     StatementList
-    { program_root = $1; }
+    {
+        if (roots_count < 64) all_roots[roots_count++] = $1;
+    }
     ;
 
 StatementList:
-                       { $$ = NULL; }
-    | StatementList Statement       { $$ = append_stmt($1, $2); }
+                    { $$ = NULL; }
+    | StatementList Statement       { $$ = append_node($1, $2); }
     ;
 
 Statement:
@@ -181,30 +209,23 @@ Statement:
     | PrintStatement
     | IfStatement
     | WhileStatement
-    | ForStatement
     | Block
     ;
 
 Declaration:
-    Type dec_id ASSIGN Expression SEMICOLON
+    Type ID
     {
-        Stmt *s;
-        check_compat($2.typ, $4.typ);
-        s = new_stmt(ST_DECL);
-        s->name = $2.name;
-        s->decl_type = $1;
-        s->expr = $4.node;
-        $$ = s;
+        if (!addSymbol($2, (DataType)$1)) semantic_error = 1;
     }
-    ;
-
-dec_id:
-    ID
+    ASSIGN Expression SEMICOLON
     {
-        Symbol *s = lookupSymbol($1);
-        $$.name = $1;
-        if (s == NULL) { error_undeclared($1); $$.typ = T_UNKNOWN; }
-        else $$.typ = (int)s->type;
+        Node *n;
+        check_compat($1, type_of($5));
+        n = new_node(K_DECL);
+        n->type = $1;
+        n->sval = $2;
+        n->a = $5;
+        $$ = n;
     }
     ;
 
@@ -216,107 +237,75 @@ Type:
     ;
 
 Assignment:
-    assign_target ASSIGN Expression SEMICOLON
-    {
-        Stmt *s;
-        check_compat($1.typ, $3.typ);
-        s = new_stmt(ST_ASSIGN);
-        s->name = $1.name;
-        s->expr = $3.node;
-        $$ = s;
-    }
-    ;
-
-assign_target:
-    ID
+    ID ASSIGN Expression SEMICOLON
     {
         Symbol *s = lookupSymbol($1);
-        $$.name = $1;
-        if (s == NULL) { error_undeclared($1); $$.typ = T_UNKNOWN; }
-        else {
-            if (s->is_for_variable) {
-                char buf[256];
-                snprintf(buf, sizeof(buf),
-                         "Cannot assign a value to loop variable '%s'", $1);
-                sem_error(buf);
-            }
-            $$.typ = (int)s->type;
+        Node *n;
+        if (s == NULL) {
+            error_undeclared($1);
+        } else {
+            check_compat((int)s->type, type_of($3));
         }
+        n = new_node(K_ASSIGN);
+        n->sval = $1;
+        n->a = $3;
+        $$ = n;
     }
     ;
 
 PrintStatement:
       PRINT LPAREN Expression RPAREN SEMICOLON
     {
-        Stmt *s = new_stmt(ST_PRINT);
-        s->expr = $3.node;
-        $$ = s;
+        Node *n = new_node(K_PRINT);
+        n->a = $3;
+        $$ = n;
     }
     | PRINT LPAREN ENDL RPAREN SEMICOLON
-    {
-        Stmt *s = new_stmt(ST_PRINT);
-        s->is_endl = 1;
-        $$ = s;
-    }
+    { $$ = new_node(K_PRINT); }
     ;
 
 IfStatement:
       IF LPAREN Expression RPAREN Block
     {
-        Stmt *s;
-        check_condition($3.typ, "if");
-        s = new_stmt(ST_IF);
-        s->expr = $3.node;
-        s->body = $5;
-        $$ = s;
+        Node *n;
+        check_condition(type_of($3), "if");
+        n = new_node(K_IF);
+        n->a = $3; n->b = $5;
+        $$ = n;
     }
     | IF LPAREN Expression RPAREN Block ELSE Block
     {
-        Stmt *s;
-        check_condition($3.typ, "if");
-        s = new_stmt(ST_IF);
-        s->expr = $3.node;
-        s->body = $5;
-        s->else_body = $7;
-        $$ = s;
+        Node *n;
+        check_condition(type_of($3), "if");
+        n = new_node(K_IF);
+        n->a = $3; n->b = $5; n->c = $7;
+        $$ = n;
     }
     ;
 
 WhileStatement:
     WHILE LPAREN Expression RPAREN Block
     {
-        Stmt *s;
-        check_condition($3.typ, "while");
-        s = new_stmt(ST_WHILE);
-        s->expr = $3.node;
-        s->body = $5;
-        $$ = s;
-    }
-    ;
-
-ForStatement:
-    FOR LPAREN ID IN RANGE LPAREN Expression COMMA Expression RPAREN RPAREN Block
-    {
-        Stmt *s;
-        if (is_known($7.typ) && $7.typ != TYPE_INT)
-            sem_error("Range start bound must be int");
-        if (is_known($9.typ) && $9.typ != TYPE_INT)
-            sem_error("Range end bound must be int");
-        s = new_stmt(ST_FOR);
-        s->name = $3;
-        s->expr = $7.node;
-        s->expr2 = $9.node;
-        s->body = $12;
-        $$ = s;
+        Node *n;
+        check_condition(type_of($3), "while");
+        n = new_node(K_WHILE);
+        n->a = $3; n->b = $5;
+        $$ = n;
     }
     ;
 
 Block:
-    LBRACE StatementList RBRACE
+    LBRACE
     {
-        Stmt *s = new_stmt(ST_BLOCK);
-        s->body = $2;
-        $$ = s;
+        enterScope();
+    }
+    StatementList RBRACE
+    {
+        Node *n;
+        exitScope();
+        n = new_node(K_BLOCK);
+        n->a = $3;
+        $$ = n;
     }
     ;
 
@@ -325,11 +314,10 @@ Expression: LogicalOr { $$ = $1; } ;
 LogicalOr:
       LogicalOr OR LogicalAnd
     {
-        require_bool_operands($1.typ, $3.typ, "||");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 $1.typ == TYPE_BOOL && $3.typ == TYPE_BOOL
-                 ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(OR, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = OR; n->a = $1; n->b = $3;
+        n->type = bool_binary_type(type_of($1), type_of($3), "||");
+        $$ = n;
     }
     | LogicalAnd { $$ = $1; }
     ;
@@ -337,11 +325,10 @@ LogicalOr:
 LogicalAnd:
       LogicalAnd AND Equality
     {
-        require_bool_operands($1.typ, $3.typ, "&&");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 $1.typ == TYPE_BOOL && $3.typ == TYPE_BOOL
-                 ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(AND, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = AND; n->a = $1; n->b = $3;
+        n->type = bool_binary_type(type_of($1), type_of($3), "&&");
+        $$ = n;
     }
     | Equality { $$ = $1; }
     ;
@@ -349,19 +336,17 @@ LogicalAnd:
 Equality:
       Equality EQ Relational
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !($1.typ == $3.typ || (is_numeric($1.typ) && is_numeric($3.typ))))
-            sem_error("Equality operands must have the same type");
-        $$.typ = is_known($1.typ) && is_known($3.typ) ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(EQ, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = EQ; n->a = $1; n->b = $3;
+        n->type = equality_type(type_of($1), type_of($3));
+        $$ = n;
     }
     | Equality NE Relational
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !($1.typ == $3.typ || (is_numeric($1.typ) && is_numeric($3.typ))))
-            sem_error("Equality operands must have the same type");
-        $$.typ = is_known($1.typ) && is_known($3.typ) ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(NE, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = NE; n->a = $1; n->b = $3;
+        n->type = equality_type(type_of($1), type_of($3));
+        $$ = n;
     }
     | Relational { $$ = $1; }
     ;
@@ -369,39 +354,31 @@ Equality:
 Relational:
       Relational LT Additive
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Relational operands must be numeric");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ) ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(LT, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = LT; n->a = $1; n->b = $3;
+        n->type = relational_type(type_of($1), type_of($3));
+        $$ = n;
     }
     | Relational LE Additive
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Relational operands must be numeric");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ) ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(LE, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = LE; n->a = $1; n->b = $3;
+        n->type = relational_type(type_of($1), type_of($3));
+        $$ = n;
     }
     | Relational GT Additive
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Relational operands must be numeric");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ) ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(GT, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = GT; n->a = $1; n->b = $3;
+        n->type = relational_type(type_of($1), type_of($3));
+        $$ = n;
     }
     | Relational GE Additive
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Relational operands must be numeric");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ) ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_binary(GE, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = GE; n->a = $1; n->b = $3;
+        n->type = relational_type(type_of($1), type_of($3));
+        $$ = n;
     }
     | Additive { $$ = $1; }
     ;
@@ -409,23 +386,17 @@ Relational:
 Additive:
       Additive PLUS Multiplicative
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Operator '+' requires numeric operands");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ)
-                 ? numeric_result($1.typ, $3.typ) : T_UNKNOWN;
-        $$.node = new_binary(PLUS, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = PLUS; n->a = $1; n->b = $3;
+        n->type = numeric_binary_type(type_of($1), type_of($3), "+");
+        $$ = n;
     }
     | Additive MINUS Multiplicative
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Operator '-' requires numeric operands");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ)
-                 ? numeric_result($1.typ, $3.typ) : T_UNKNOWN;
-        $$.node = new_binary(MINUS, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = MINUS; n->a = $1; n->b = $3;
+        n->type = numeric_binary_type(type_of($1), type_of($3), "-");
+        $$ = n;
     }
     | Multiplicative { $$ = $1; }
     ;
@@ -433,33 +404,17 @@ Additive:
 Multiplicative:
       Multiplicative MULT Unary
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Operator '*' requires numeric operands");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ)
-                 ? numeric_result($1.typ, $3.typ) : T_UNKNOWN;
-        $$.node = new_binary(MULT, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = MULT; n->a = $1; n->b = $3;
+        n->type = numeric_binary_type(type_of($1), type_of($3), "*");
+        $$ = n;
     }
     | Multiplicative DIV Unary
     {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !(is_numeric($1.typ) && is_numeric($3.typ)))
-            sem_error("Operator '/' requires numeric operands");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 is_numeric($1.typ) && is_numeric($3.typ)
-                 ? numeric_result($1.typ, $3.typ) : T_UNKNOWN;
-        $$.node = new_binary(DIV, $1.node, $3.node);
-    }
-    | Multiplicative MOD Unary
-    {
-        if (is_known($1.typ) && is_known($3.typ) &&
-            !($1.typ == TYPE_INT && $3.typ == TYPE_INT))
-            sem_error("Operator '%' requires int operands");
-        $$.typ = is_known($1.typ) && is_known($3.typ) &&
-                 $1.typ == TYPE_INT && $3.typ == TYPE_INT
-                 ? TYPE_INT : T_UNKNOWN;
-        $$.node = new_binary(MOD, $1.node, $3.node);
+        Node *n = new_node(K_BINARY);
+        n->op = DIV; n->a = $1; n->b = $3;
+        n->type = numeric_binary_type(type_of($1), type_of($3), "/");
+        $$ = n;
     }
     | Unary { $$ = $1; }
     ;
@@ -467,17 +422,27 @@ Multiplicative:
 Unary:
       MINUS Unary
     {
-        if (is_known($2.typ) && !is_numeric($2.typ))
+        Node *n = new_node(K_UNARY);
+        n->op = MINUS; n->a = $2;
+        if (is_known(type_of($2)) && !is_numeric(type_of($2))) {
             sem_error("Unary '-' requires a numeric operand");
-        $$.typ = is_known($2.typ) && is_numeric($2.typ) ? $2.typ : T_UNKNOWN;
-        $$.node = new_unary(MINUS, $2.node);
+            n->type = T_UNKNOWN;
+        } else {
+            n->type = type_of($2);
+        }
+        $$ = n;
     }
     | NOT Unary
     {
-        if (is_known($2.typ) && $2.typ != TYPE_BOOL)
+        Node *n = new_node(K_UNARY);
+        n->op = NOT; n->a = $2;
+        if (is_known(type_of($2)) && type_of($2) != TYPE_BOOL) {
             sem_error("Operator '!' requires a bool operand");
-        $$.typ = is_known($2.typ) && $2.typ == TYPE_BOOL ? TYPE_BOOL : T_UNKNOWN;
-        $$.node = new_unary(NOT, $2.node);
+            n->type = T_UNKNOWN;
+        } else {
+            n->type = type_of($2);
+        }
+        $$ = n;
     }
     | Primary { $$ = $1; }
     ;
@@ -486,41 +451,46 @@ Primary:
       ID
     {
         Symbol *s = lookupSymbol($1);
-        Expr *e = new_expr(EX_VAR, yylineno);
-        if (s == NULL) { error_undeclared($1); $$.typ = T_UNKNOWN; }
-        else $$.typ = (int)s->type;
-        e->name = $1;
-        $$.node = e;
+        Node *n = new_node(K_VAR);
+        n->sval = $1;
+        if (s == NULL) { error_undeclared($1); n->type = T_UNKNOWN; }
+        else n->type = (int)s->type;
+        $$ = n;
     }
     | INT_LITERAL
     {
-        Expr *e = new_expr(EX_INT, yylineno);
-        e->ival = $1;
-        $$.typ = TYPE_INT; $$.node = e;
+        Node *n = new_node(K_INT);
+        n->ival = $1;
+        n->type = TYPE_INT;
+        $$ = n;
     }
     | FLOAT_LITERAL
     {
-        Expr *e = new_expr(EX_FLOAT, yylineno);
-        e->fval = $1;
-        $$.typ = TYPE_FLOAT; $$.node = e;
+        Node *n = new_node(K_FLOAT);
+        n->fval = $1;
+        n->type = TYPE_FLOAT;
+        $$ = n;
     }
     | STRING_LITERAL
     {
-        Expr *e = new_expr(EX_STRING, yylineno);
-        e->sval = strip_quotes($1);
-        $$.typ = TYPE_STRING; $$.node = e;
+        Node *n = new_node(K_STRING);
+        n->sval = strip_quotes($1);
+        n->type = TYPE_STRING;
+        $$ = n;
     }
     | TRUE
     {
-        Expr *e = new_expr(EX_BOOL, yylineno);
-        e->bval = 1;
-        $$.typ = TYPE_BOOL; $$.node = e;
+        Node *n = new_node(K_BOOL);
+        n->bval = 1;
+        n->type = TYPE_BOOL;
+        $$ = n;
     }
     | FALSE
     {
-        Expr *e = new_expr(EX_BOOL, yylineno);
-        e->bval = 0;
-        $$.typ = TYPE_BOOL; $$.node = e;
+        Node *n = new_node(K_BOOL);
+        n->bval = 0;
+        n->type = TYPE_BOOL;
+        $$ = n;
     }
     | LPAREN Expression RPAREN { $$ = $2; }
     ;
@@ -530,6 +500,7 @@ Primary:
 void yyerror(const char *s)
 {
     if (had_error) return;
+    syntax_error_flag = 1;
     fprintf(stderr, "Syntax error at line %d: %s\n", yylineno, s);
 }
 
@@ -541,66 +512,54 @@ typedef struct {
     const char *s;
 } Value;
 
-static Value make_int(long long x)  { Value v; v.type = TYPE_INT;    v.i = x; v.f = 0; v.b = 0; v.s = NULL; return v; }
-static Value make_float(double x)   { Value v; v.type = TYPE_FLOAT;  v.i = 0; v.f = x; v.b = 0; v.s = NULL; return v; }
-static Value make_bool(int x)       { Value v; v.type = TYPE_BOOL;   v.i = 0; v.f = 0; v.b = x; v.s = NULL; return v; }
-static Value make_string(const char *x) { Value v; v.type = TYPE_STRING; v.i = 0; v.f = 0; v.b = 0; v.s = x; return v; }
-static Value make_unknown(void)     { Value v; v.type = T_UNKNOWN;   v.i = 0; v.f = 0; v.b = 0; v.s = NULL; return v; }
+static Value make_int(long long x)      { Value v; v.type = TYPE_INT;    v.i = x; v.f = 0;   v.b = 0; v.s = NULL; return v; }
+static Value make_float(double x)       { Value v; v.type = TYPE_FLOAT;  v.i = 0; v.f = x;   v.b = 0; v.s = NULL; return v; }
+static Value make_bool(int x)           { Value v; v.type = TYPE_BOOL;   v.i = 0; v.f = 0;   v.b = x; v.s = NULL; return v; }
+static Value make_string(const char *x) { Value v; v.type = TYPE_STRING; v.i = 0; v.f = 0;   v.b = 0; v.s = x;    return v; }
+static Value make_unknown(void)         { Value v; v.type = T_UNKNOWN;   v.i = 0; v.f = 0;   v.b = 0; v.s = NULL; return v; }
 
-static double value_as_double(Value v)
+static double as_double(Value v)
 {
     return v.type == TYPE_FLOAT ? v.f : (double)v.i;
 }
 
-#define MAX_SCOPES 512
-#define MAX_VARS   256
+#define MAX_VARS 1024
+
 typedef struct { const char *name; int decl_type; Value v; } RuntimeVar;
-typedef struct { RuntimeVar vars[MAX_VARS]; int count; } RuntimeScope;
-static RuntimeScope runtime_scopes[MAX_SCOPES];
-static int runtime_top = -1;
 
-static void rt_push_scope(void)
-{
-    if (runtime_top + 1 < MAX_SCOPES) {
-        runtime_top++;
-        runtime_scopes[runtime_top].count = 0;
-    }
-}
+static RuntimeVar vars[MAX_VARS];
+static int var_count = 0;
 
-static void rt_pop_scope(void)
-{
-    if (runtime_top >= 0) runtime_top--;
-}
+static int push_scope(void) { return var_count; }
+static void pop_scope(int mark) { var_count = mark; }
 
-static RuntimeVar *rt_find(const char *name)
+static RuntimeVar *find_var(const char *name)
 {
-    int sc, i;
-    for (sc = runtime_top; sc >= 0; sc--) {
-        RuntimeScope *scope = &runtime_scopes[sc];
-        for (i = 0; i < scope->count; i++) {
-            if (strcmp(scope->vars[i].name, name) == 0)
-                return &scope->vars[i];
-        }
+    int i;
+    for (i = var_count - 1; i >= 0; i--) {
+        if (strcmp(vars[i].name, name) == 0) return &vars[i];
     }
     return NULL;
 }
 
-static RuntimeVar *rt_declare(const char *name, int decl_type, Value v)
+static RuntimeVar *declare_var(const char *name, int decl_type, Value v)
 {
-    RuntimeScope *scope;
     RuntimeVar *nv;
-    if (runtime_top < 0) rt_push_scope();
-    scope = &runtime_scopes[runtime_top];
-    if (scope->count >= MAX_VARS) return NULL;
-    nv = &scope->vars[scope->count++];
-    nv->name = name; nv->decl_type = decl_type; nv->v = v;
+    if (var_count >= MAX_VARS) return NULL;
+    nv = &vars[var_count++];
+    nv->name = name;
+    nv->decl_type = decl_type;
+    nv->v = v;
     return nv;
 }
 
-static Value rt_convert(Value v, int target_type)
+static Value convert(Value v, int target_type)
 {
     if (target_type == TYPE_FLOAT && v.type == TYPE_INT)
         return make_float((double)v.i);
+    if (target_type == TYPE_INT && v.type == TYPE_FLOAT &&
+        v.f == (double)(long long)v.f)
+        return make_int((long long)v.f);
     return v;
 }
 
@@ -613,7 +572,7 @@ static void out_append(const char *text)
     if (out_len + n + 1 > out_cap) {
         size_t nc = out_cap ? out_cap * 2 : 1024;
         while (nc < out_len + n + 1) nc *= 2;
-        out_buf = (char *)realloc(out_buf, nc);
+        out_buf = realloc(out_buf, nc);
         out_cap = nc;
     }
     memcpy(out_buf + out_len, text, n);
@@ -621,242 +580,211 @@ static void out_append(const char *text)
     out_buf[out_len] = '\0';
 }
 
-static void out_append_fmt(const char *fmt, ...)
-{
-    char tmp[512];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(tmp, sizeof(tmp), fmt, ap);
-    va_end(ap);
-    out_append(tmp);
-}
-
-static char rt_error_msg[256];
-static int rt_error_line = 0;
+static char rt_msg[256];
+static int rt_line = 0;
 
 static int rt_fail(int line, const char *msg)
 {
-    snprintf(rt_error_msg, sizeof(rt_error_msg), "%s", msg);
-    rt_error_line = line;
+    snprintf(rt_msg, sizeof(rt_msg), "%s", msg);
+    rt_line = line;
     return 0;
 }
 
 #define MAX_LOOP_ITERATIONS 10000000L
 
-static int exec_stmt(Stmt *s);
-static Value eval_expr(Expr *e);
+static int exec_node(Node *n);
+static Value eval_node(Node *n);
 
-static Value eval_binary(Expr *e)
+static Value eval_binary(Node *e)
 {
+    Value l, r;
 
     if (e->op == AND) {
-        Value l = eval_expr(e->l);
+        l = eval_node(e->a);
         if (l.type == T_UNKNOWN) return l;
         if (!l.b) return make_bool(0);
-        return eval_expr(e->r);
+        return eval_node(e->b);
     }
     if (e->op == OR) {
-        Value l = eval_expr(e->l);
+        l = eval_node(e->a);
         if (l.type == T_UNKNOWN) return l;
         if (l.b) return make_bool(1);
-        return eval_expr(e->r);
+        return eval_node(e->b);
     }
 
-    {
-        Value l = eval_expr(e->l);
-        Value r;
-        if (l.type == T_UNKNOWN) return l;
-        r = eval_expr(e->r);
-        if (r.type == T_UNKNOWN) return r;
+    l = eval_node(e->a);
+    if (l.type == T_UNKNOWN) return l;
+    r = eval_node(e->b);
+    if (r.type == T_UNKNOWN) return r;
 
-        switch (e->op) {
-        case PLUS: case MINUS: case MULT: case DIV: case MOD: {
-            if (l.type == TYPE_FLOAT || r.type == TYPE_FLOAT) {
-                double a = value_as_double(l), b = value_as_double(r), res = 0;
-                switch (e->op) {
-                case PLUS:  res = a + b; break;
-                case MINUS: res = a - b; break;
-                case MULT:  res = a * b; break;
-                case DIV:
-                    if (b == 0.0) { rt_fail(e->line, "Division by zero"); return make_unknown(); }
-                    res = a / b; break;
-                default:    rt_fail(e->line, "Invalid use of '%'"); return make_unknown();
-                }
-                return make_float(res);
-            } else {
-                long long a = l.i, b = r.i, res = 0;
-                switch (e->op) {
-                case PLUS:  res = a + b; break;
-                case MINUS: res = a - b; break;
-                case MULT:  res = a * b; break;
-                case DIV:
-                    if (b == 0) { rt_fail(e->line, "Division by zero"); return make_unknown(); }
-                    res = a / b; break;
-                case MOD:
-                    if (b == 0) { rt_fail(e->line, "Modulo by zero"); return make_unknown(); }
-                    res = a % b; break;
-                }
-                return make_int(res);
-            }
-        }
-        case LT: case LE: case GT: case GE: {
-            double a = value_as_double(l), b = value_as_double(r);
-            int res = 0;
+    switch (e->op) {
+    case PLUS: case MINUS: case MULT: case DIV:
+
+        if (l.type == TYPE_FLOAT || r.type == TYPE_FLOAT) {
+            double a = as_double(l), b = as_double(r), res = 0;
             switch (e->op) {
-            case LT: res = a <  b; break;
-            case LE: res = a <= b; break;
-            case GT: res = a >  b; break;
-            case GE: res = a >= b; break;
+            case PLUS:  res = a + b; break;
+            case MINUS: res = a - b; break;
+            case MULT:  res = a * b; break;
+            case DIV:
+                if (b == 0.0) { rt_fail(e->line, "Division by zero"); return make_unknown(); }
+                res = a / b; break;
+            default:
+                rt_fail(e->line, "Unknown operator at runtime");
+                return make_unknown();
             }
-            return make_bool(res);
+            return make_float(res);
+        } else {
+            long long a = l.i, b = r.i, res = 0;
+            switch (e->op) {
+            case PLUS:  res = a + b; break;
+            case MINUS: res = a - b; break;
+            case MULT:  res = a * b; break;
+            case DIV:
+                if (b == 0) { rt_fail(e->line, "Division by zero"); return make_unknown(); }
+                res = a / b; break;
+            }
+            return make_int(res);
         }
-        case EQ: case NE: {
-            int eq;
-            if (l.type == TYPE_STRING && r.type == TYPE_STRING)
-                eq = strcmp(l.s ? l.s : "", r.s ? r.s : "") == 0;
-            else if (l.type == TYPE_BOOL)
-                eq = l.b == r.b;
-            else
-                eq = value_as_double(l) == value_as_double(r);
-            return make_bool(e->op == EQ ? eq : !eq);
+    case LT: case LE: case GT: case GE: {
+        double a = as_double(l), b = as_double(r);
+        int res = 0;
+        switch (e->op) {
+        case LT: res = a <  b; break;
+        case LE: res = a <= b; break;
+        case GT: res = a >  b; break;
+        case GE: res = a >= b; break;
         }
-        default:
-            rt_fail(e->line, "Unknown operator at runtime");
-            return make_unknown();
-        }
+        return make_bool(res);
+    }
+    case EQ: case NE: {
+        int eq;
+        if (l.type == TYPE_STRING && r.type == TYPE_STRING)
+            eq = strcmp(l.s ? l.s : "", r.s ? r.s : "") == 0;
+        else if (l.type == TYPE_BOOL)
+            eq = l.b == r.b;
+        else
+            eq = as_double(l) == as_double(r);
+        return make_bool(e->op == EQ ? eq : !eq);
+    }
+    default:
+        rt_fail(e->line, "Unknown operator at runtime");
+        return make_unknown();
     }
 }
 
-static Value eval_expr(Expr *e)
+static Value eval_node(Node *n)
 {
     RuntimeVar *var;
-    switch (e->kind) {
-    case EX_INT:    return make_int(e->ival);
-    case EX_FLOAT:  return make_float(e->fval);
-    case EX_STRING: return make_string(e->sval);
-    case EX_BOOL:   return make_bool(e->bval);
-    case EX_VAR:
-        var = rt_find(e->name);
+    Value x;
+
+    switch (n->kind) {
+    case K_INT:    return make_int(n->ival);
+    case K_FLOAT:  return make_float(n->fval);
+    case K_STRING: return make_string(n->sval);
+    case K_BOOL:   return make_bool(n->bval);
+    case K_VAR:
+        var = find_var(n->sval);
         if (var == NULL) {
             char buf[256];
-            snprintf(buf, sizeof(buf), "Variable '%s' is not declared", e->name);
-            rt_fail(e->line, buf);
+            snprintf(buf, sizeof(buf), "Variable '%s' is not declared", n->sval);
+            rt_fail(n->line, buf);
             return make_unknown();
         }
         return var->v;
-    case EX_UNARY: {
-        Value x = eval_expr(e->l);
+    case K_UNARY:
+        x = eval_node(n->a);
         if (x.type == T_UNKNOWN) return x;
-        if (e->op == NOT) return make_bool(!x.b);
+        if (n->op == NOT) return make_bool(!x.b);
         return x.type == TYPE_FLOAT ? make_float(-x.f) : make_int(-x.i);
+    case K_BINARY:
+        return eval_binary(n);
+    default:
+        return make_unknown();
     }
-    case EX_BINARY:
-        return eval_binary(e);
-    }
-    return make_unknown();
 }
 
-static int exec_block_contents(Stmt *list)
+static int exec_list(Node *list)
 {
-    Stmt *s;
+    Node *s;
     for (s = list; s != NULL; s = s->next) {
-        if (!exec_stmt(s)) return 0;
+        if (!exec_node(s)) return 0;
     }
     return 1;
 }
 
-static int exec_stmt(Stmt *s)
+static int exec_node(Node *n)
 {
     Value v;
     RuntimeVar *var;
     long iter;
 
-    if (s == NULL) return 1;
+    if (n == NULL) return 1;
 
-    switch (s->kind) {
-    case ST_BLOCK:
-        rt_push_scope();
-        if (!exec_block_contents(s->body)) { rt_pop_scope(); return 0; }
-        rt_pop_scope();
-        return 1;
+    switch (n->kind) {
+    case K_BLOCK: {
+        int mark = push_scope();
+        int ok = exec_list(n->a);
+        pop_scope(mark);
+        return ok;
+    }
 
-    case ST_DECL:
-        v = eval_expr(s->expr);
+    case K_DECL:
+        v = eval_node(n->a);
         if (v.type == T_UNKNOWN) return 0;
-        v = rt_convert(v, s->decl_type);
-        if (rt_declare(s->name, s->decl_type, v) == NULL)
-            return rt_fail(s->line, "Too many variables in scope");
+        v = convert(v, n->type);
+        if (declare_var(n->sval, n->type, v) == NULL)
+            return rt_fail(n->line, "Too many variables in scope");
         return 1;
 
-    case ST_ASSIGN:
-        v = eval_expr(s->expr);
+    case K_ASSIGN:
+        v = eval_node(n->a);
         if (v.type == T_UNKNOWN) return 0;
-        var = rt_find(s->name);
-        if (var == NULL) return rt_fail(s->line, "Variable not found at runtime");
-        var->v = rt_convert(v, var->decl_type);
+        var = find_var(n->sval);
+        if (var == NULL) return rt_fail(n->line, "Variable not found at runtime");
+        var->v = convert(v, var->decl_type);
         return 1;
 
-    case ST_PRINT:
-        if (s->is_endl) { out_append("\n"); return 1; }
-        v = eval_expr(s->expr);
+    case K_PRINT: {
+        char tmp[64];
+        if (n->a == NULL) { out_append("\n"); return 1; }
+        v = eval_node(n->a);
         if (v.type == T_UNKNOWN) return 0;
         switch (v.type) {
-        case TYPE_INT:    out_append_fmt("%lld", v.i); break;
-        case TYPE_FLOAT:  out_append_fmt("%g", v.f); break;
+        case TYPE_INT:    snprintf(tmp, sizeof(tmp), "%lld", v.i); out_append(tmp); break;
+        case TYPE_FLOAT:  snprintf(tmp, sizeof(tmp), "%g", v.f);   out_append(tmp); break;
         case TYPE_BOOL:   out_append(v.b ? "true" : "false"); break;
         case TYPE_STRING: out_append(v.s ? v.s : ""); break;
-        default:          out_append(""); break;
+        default:          break;
         }
         return 1;
+    }
 
-    case ST_IF:
-        v = eval_expr(s->expr);
+    case K_IF:
+        v = eval_node(n->a);
         if (v.type == T_UNKNOWN) return 0;
-        if (v.b) return exec_stmt(s->body);
-        return s->else_body ? exec_stmt(s->else_body) : 1;
+        if (v.b) return exec_node(n->b);
+        return n->c ? exec_node(n->c) : 1;
 
-    case ST_WHILE:
+    case K_WHILE:
         iter = 0;
         for (;;) {
-            v = eval_expr(s->expr);
+            v = eval_node(n->a);
             if (v.type == T_UNKNOWN) return 0;
             if (!v.b) return 1;
             if (++iter > MAX_LOOP_ITERATIONS)
-                return rt_fail(s->line, "Loop iteration limit exceeded");
-            if (!exec_stmt(s->body)) return 0;
+                return rt_fail(n->line, "Loop iteration limit exceeded");
+            if (!exec_node(n->b)) return 0;
         }
 
-    case ST_FOR: {
-        Value startv = eval_expr(s->expr);
-        Value endv;
-        long long start, end;
-        if (startv.type == T_UNKNOWN) return 0;
-        endv = eval_expr(s->expr2);
-        if (endv.type == T_UNKNOWN) return 0;
-        start = startv.i; end = endv.i;
-
-        rt_push_scope();
-        var = rt_declare(s->name, TYPE_INT, make_int(start));
-        if (var == NULL) { rt_pop_scope(); return rt_fail(s->line, "Too many variables in scope"); }
-        iter = 0;
-        while (var->v.i < end) {
-            if (++iter > MAX_LOOP_ITERATIONS) {
-                rt_pop_scope();
-                return rt_fail(s->line, "Loop iteration limit exceeded");
-            }
-            if (!exec_stmt(s->body)) { rt_pop_scope(); return 0; }
-            var->v.i++;
-        }
-        rt_pop_scope();
+    default:
         return 1;
     }
-    }
-    return 1;
 }
 
-static int finish_compile(int code)
-{
 
+static int finish_run(int code)
+{
     fflush(stderr);
     fclose(stderr);
     return code;
@@ -864,56 +792,78 @@ static int finish_compile(int code)
 
 int main(int argc, char **argv)
 {
-    int rc, run_mode = 0;
+    const char *inputs[64];
+    const char *output = "out.txt";
+    int n_inputs = 0;
+    int run_mode = 0;
+    int rc = 0;
+    int i;
 
-    if (argc < 2 || argc > 3) {
-        fprintf(stderr, "Usage: %s <input-file> [output-file]\n", argv[0]);
+    if (argc == 1) {
+        inputs[n_inputs++] = "in.txt";
+        run_mode = 1;
+    } else if (argc == 2) {
+        inputs[n_inputs++] = argv[1];
+    } else if (argc >= 3 && argc <= 65) {
+        for (i = 1; i < argc - 1; i++) inputs[n_inputs++] = argv[i];
+        output = argv[argc - 1];
+        run_mode = 1;
+    } else {
+        fprintf(stderr, "Usage: %s [input-file [output-file]]\n", argv[0]);
         return 64;
     }
 
-    if (argc == 3) {
-        FILE *out = fopen(argv[2], "w");
+    if (run_mode) {
+        FILE *out = fopen(output, "w");
         if (out == NULL) {
-            perror(argv[2]);
+            perror(output);
             return 64;
         }
-
-        freopen(argv[2], "w", stderr);
+        freopen(output, "w", stderr);
         fclose(out);
-        run_mode = 1;
-    }
-
-    yyin = fopen(argv[1], "r");
-    if (yyin == NULL) {
-        fprintf(stderr, "Error: cannot open input file '%s'\n", argv[1]);
-        return run_mode ? finish_compile(64) : 64;
+        yyout = stderr;
     }
 
     initSymbolTable();
-    rc = yyparse();
+    for (i = 0; i < n_inputs; i++) {
+        int r1;
+        yyin = fopen(inputs[i], "r");
+        if (yyin == NULL) {
+            fprintf(stderr, "Error: cannot open input file '%s'\n", inputs[i]);
+            return run_mode ? finish_run(64) : 64;
+        }
+        if (i > 0) {
+            yyrestart(yyin);
+            yylineno = 1;
+        }
+        r1 = yyparse();
+        if (r1 != 0) rc = r1;
+        fclose(yyin);
+    }
     closeSymbolTable();
 
     if (had_error) {
         fprintf(stderr, "Compilation failed: lexical error(s)\n");
-        return run_mode ? finish_compile(2) : 2;
+        return run_mode ? finish_run(2) : 2;
     }
-    if (rc != 0) {
+    if (rc != 0 || syntax_error_flag) {
         fprintf(stderr, "Compilation failed: syntax error(s)\n");
-        return run_mode ? finish_compile(1) : 1;
+        return run_mode ? finish_run(1) : 1;
     }
     if (semantic_error) {
         fprintf(stderr, "Compilation failed: semantic error(s)\n");
-        return run_mode ? finish_compile(3) : 3;
+        return run_mode ? finish_run(3) : 3;
     }
+
 
     if (!run_mode) return 0;
 
-    rt_push_scope();
-    if (!exec_block_contents(program_root)) {
-        fprintf(stderr, "Runtime error at line %d: %s\n",
-                rt_error_line, rt_error_msg);
-        return finish_compile(4);
+    for (i = 0; i < roots_count; i++) {
+        if (!exec_list(all_roots[i])) {
+            fprintf(stderr, "Runtime error at line %d: %s\n", rt_line, rt_msg);
+            return finish_run(4);
+        }
     }
-    if (out_buf != NULL) fprintf(stderr, "%s", out_buf);
-    return finish_compile(0);
+    if (out_buf != NULL) fprintf(yyout, "%s", out_buf);
+    return finish_run(0);
 }

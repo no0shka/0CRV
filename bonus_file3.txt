@@ -1,0 +1,7 @@
+{
+string name = "Omnia";
+print(name);
+print(endl);
+}
+print("Done");
+print(endl);

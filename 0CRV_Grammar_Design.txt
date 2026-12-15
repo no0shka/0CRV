@@ -1,7 +1,7 @@
 0CRV GRAMMAR DESIGN
 Version 1.0
 
-This file defines the sentence structure of 0CRV: statements (declaration, assignment, print, if, while, for, block) and expressions with their operator precedence. The last section lists the token names shared by the scanner and the parser.
+This file defines the sentence structure of 0CRV: statements (declaration, assignment, print, if, while, block) and expressions with their operator precedence. The last section lists the token names shared by the scanner and the parser.
 
 Names in UPPERCASE are tokens returned by the scanner.
 Names in PascalCase are grammar rules.
@@ -19,7 +19,6 @@ Statement -> Declaration
            | PrintStatement
            | IfStatement
            | WhileStatement
-           | ForStatement
            | Block
 
 Declaration -> Type ID ASSIGN Expression SEMICOLON
@@ -38,8 +37,6 @@ IfStatement -> IF LPAREN Expression RPAREN Block
              | IF LPAREN Expression RPAREN Block ELSE Block
 
 WhileStatement -> WHILE LPAREN Expression RPAREN Block
-
-ForStatement -> FOR LPAREN ID IN RANGE LPAREN Expression COMMA Expression RPAREN RPAREN Block
 
 Block -> LBRACE StatementList RBRACE
 
@@ -68,7 +65,6 @@ Additive -> Additive PLUS Multiplicative
 
 Multiplicative -> Multiplicative MULT Unary
                 | Multiplicative DIV Unary
-                | Multiplicative MOD Unary
                 | Unary
 
 Unary -> MINUS Unary
@@ -85,9 +81,8 @@ Primary -> ID
 
 4. NOTES
 - Conditions are normal expressions. The rule that if/while conditions must be bool is checked after parsing (semantic check), not in the grammar.
-- The same applies to for: the grammar accepts any expression inside range( ), and the semantic check requires int.
 - endl is accepted only inside print( ), so it is not part of Expression.
-- if, else, while, and for always take a Block, so there is no dangling-else problem.
+- if, else, and while always take a Block, so there is no dangling-else problem.
 - An empty program and an empty block are valid.
 
 5. TOKENS
@@ -95,12 +90,9 @@ int -> INT            +  -> PLUS          (  -> LPAREN
 float -> FLOAT        -  -> MINUS         )  -> RPAREN
 bool -> BOOL          *  -> MULT          {  -> LBRACE
 string -> STRING      /  -> DIV           }  -> RBRACE
-if -> IF              %  -> MOD           ;  -> SEMICOLON
+if -> IF              ;  -> SEMICOLON
 else -> ELSE          == -> EQ            ,  -> COMMA
 while -> WHILE        != -> NE            =  -> ASSIGN
-for -> FOR            <  -> LT
-in -> IN              <= -> LE            && -> AND
-range -> RANGE        >  -> GT            || -> OR
 print -> PRINT        >= -> GE            !  -> NOT
 endl -> ENDL
 true -> TRUE

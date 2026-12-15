@@ -1,0 +1,5 @@
+========== SYMBOL TABLE ==========
+Name                 Type     Scope 
+name                 string   1     
+x                    int      0     
+total                int      0     
