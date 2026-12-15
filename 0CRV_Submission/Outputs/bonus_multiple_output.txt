@@ -1,0 +1,24 @@
+========== 0CRV COMPILER ==========
+Number of input files: 3
+
+====================================
+Input file: D:\Compiler\0CRV_Submission\Examples\bonus_input1.txt
+====================================
+Compilation successful!
+Parsing completed successfully.
+Semantic checking completed successfully.
+
+====================================
+Input file: D:\Compiler\0CRV_Submission\Examples\bonus_input2.txt
+====================================
+Compilation successful!
+Parsing completed successfully.
+Semantic checking completed successfully.
+
+====================================
+Input file: D:\Compiler\0CRV_Submission\Examples\bonus_input3.txt
+====================================
+Syntax error at line 1: syntax error, unexpected SEMICOLON
+Compilation failed: Syntax error(s)
+
+========== ALL FILES PROCESSED ==========

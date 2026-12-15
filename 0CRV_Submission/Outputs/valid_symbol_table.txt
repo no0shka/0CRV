@@ -1,0 +1,5 @@
+========== SYMBOL TABLE ==========
+Name                 Type     Scope  ForVar
+x                    int      0      no
+price                float    0      no
+passed               bool     0      no

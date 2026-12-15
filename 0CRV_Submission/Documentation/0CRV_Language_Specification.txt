@@ -1,0 +1,118 @@
+0CRV PROGRAMMING LANGUAGE
+Language Specification - Version 1.0
+
+1. INTRODUCTION
+0CRV is a simple C-style programming language. It supports variables (int, float, bool, string), arithmetic, boolean logic, if/else, while loops, for loops over a range of numbers, and printing output. A program is a list of statements executed from top to bottom.
+
+2. KEYWORDS
+int, float, bool, string, if, else, while, for, in, range, print, endl, true, false
+Keywords are case-sensitive and cannot be used as variable names.
+
+3. DATA TYPES
+int     whole numbers          Example: 10
+float   decimal numbers        Example: 3.14
+bool    true or false
+string  text between double quotes   Example: "hello"
+
+4. IDENTIFIERS (VARIABLE NAMES)
+- Must start with a letter or underscore.
+- Can contain letters, digits, and underscores.
+- Cannot contain spaces.
+- Cannot be a keyword.
+- Case-sensitive (x and X are different).
+Valid:   x   total_1   _count   studentAge
+Invalid: 5x   my var   while
+
+5. LITERALS
+Integer: 0, 15, 250 (no leading zeros)
+Float:   3.14, 0.5, 10.0 (digits required before and after the dot)
+Boolean: true, false
+String:  "hello", "" (text between double quotes, on one line, no special characters like \n)
+
+6. OPERATORS
+Arithmetic:  +  -  *  /  %
+Comparison:  ==  !=  >  <  >=  <=
+Logical:     &&  ||  !
+Assignment:  =
+
+Precedence (highest to lowest):
+1. ( )
+2. unary -   !
+3. *  /  %
+4. +  -
+5. <  <=  >  >=
+6. ==  !=
+7. &&
+8. ||
+Operators on the same level are evaluated left to right.
+
+7. OTHER SYMBOLS
+Statement end: ;
+Comma:         ,
+Parentheses:   ( )
+Block:         { }
+Comment:       // text until end of the line
+
+8. STATEMENTS
+Declaration (a value is required):
+    int x = 10;
+Assignment:
+    x = 20;
+Print (writes the value, without starting a new line):
+    print(x);
+New line:
+    print(endl);
+Example:
+    print("x = ");
+    print(x);
+    print(endl);
+    Output: x = 5   (followed by a new line)
+If:
+    if (x > 5) {
+        print(x);
+    }
+If / Else:
+    if (x > 5) {
+        print(1);
+    } else {
+        print(0);
+    }
+While:
+    while (x < 10) {
+        x = x + 1;
+    }
+For:
+    for (i in range(0, 5)) {
+        print(i);
+        print(endl);
+    }
+    i takes the values 0, 1, 2, 3, 4 (the start is included, the end is not).
+    i is created automatically as an int. Do not write int before it.
+    If the start is not smaller than the end, the loop does not run.
+    The start and end are calculated once, before the loop begins.
+
+The body of if, else, while, and for must always be inside { }.
+
+9. RULES
+- A variable must be declared before it is used.
+- A variable cannot be declared twice in the same block.
+- A variable declared inside { } can only be used inside that block.
+- The value must match the variable type. The only exception: an int value can be stored in a float variable.
+- The condition of if and while must be a bool (example: x > 5).
+- The start and end inside range( ) must be int.
+- The loop variable of a for loop is an int and can only be used inside that loop. It cannot be assigned a new value inside the loop.
+- endl can only be used inside print( ).
+- Strings can be declared, assigned, printed, and compared with == and !=. Nothing else works on strings (no +, no <, etc.).
+- Strings cannot be mixed with other types.
+- Arithmetic works on int and float only. % works on int only.
+- &&, ||, and ! work on bool only.
+- A number cannot be directly followed by letters (5x is an error).
+
+10. ERROR TYPES
+Lexical error:   invalid character or malformed word.   Example: int x = 10 @ 2;
+                 (also a string with no closing quote)
+Syntax error:    wrong sentence structure.              Example: int x = 10
+Semantic error:  breaks a rule from section 9.          Example: int x = true;
+
+11. NOT SUPPORTED IN VERSION 1.0
+Arrays, functions, else if, joining strings, escape characters in strings, declaration without a value, for loops with a custom condition or step (use while instead), reading input.

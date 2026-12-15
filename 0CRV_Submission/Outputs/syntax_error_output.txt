@@ -1,0 +1,5 @@
+========== 0CRV COMPILER ==========
+Input file: D:\Compiler\0CRV_Submission\Examples\syntax_error.txt
+
+Syntax error at line 1: syntax error, unexpected SEMICOLON
+Compilation failed: Syntax error(s)

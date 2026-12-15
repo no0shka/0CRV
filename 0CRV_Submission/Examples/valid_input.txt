@@ -1,0 +1,5 @@
+int x = 10;
+float price = 5.5;
+bool passed = true;
+print(x);
+print(endl);

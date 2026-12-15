@@ -1,0 +1,6 @@
+========== 0CRV COMPILER ==========
+Input file: D:\Compiler\0CRV_Submission\Examples\valid_input.txt
+
+Compilation successful!
+Parsing completed successfully.
+Semantic checking completed successfully.

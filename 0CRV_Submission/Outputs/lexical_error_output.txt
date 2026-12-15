@@ -1,0 +1,5 @@
+========== 0CRV COMPILER ==========
+Input file: D:\Compiler\0CRV_Submission\Examples\lexical_error.txt
+
+Lexical error at line 1: Invalid character '@'
+Compilation failed: Lexical error(s)

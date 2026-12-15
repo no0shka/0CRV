@@ -1,0 +1,5 @@
+========== 0CRV COMPILER ==========
+Input file: D:\Compiler\0CRV_Submission\Examples\semantic_error.txt
+
+Semantic error at line 1: Type mismatch: cannot assign bool value to int variable
+Compilation failed: Semantic error(s)
