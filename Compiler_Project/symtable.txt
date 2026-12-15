@@ -1,7 +1,0 @@
-===== File: in.txt =====
-Name                 Type   Line   Value
-x                    int    2      30
-y                    int    3      5
-z                    int    8      0
-i                    int    18     0
-

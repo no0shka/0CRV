@@ -1,7 +1,0 @@
-int a = 7;
-int b = (a + 3) * 2;
-print(b - a);
-if (a == 7):
-    a = a * 2;
-    print(a);
-end

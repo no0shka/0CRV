@@ -1,8 +1,0 @@
-int x = 10;
-int y = 3 @ 4;
-print(x +);
-z = 5;
-int x = 2;
-if (x > 1):
-    print(x);
-int 9abc = 1;

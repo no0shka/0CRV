@@ -1,6 +1,0 @@
-===== File: err.txt =====
-Name                 Type   Line   Value
-x                    int    1      0
-y                    -      2      0
-z                    -      4      0
-

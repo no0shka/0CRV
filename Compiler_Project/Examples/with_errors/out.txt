@@ -1,3 +1,0 @@
-===== File: err.txt =====
-Compilation FAILED with 8 error(s) - see outError.txt
-

@@ -1,8 +1,0 @@
-err.txt: Lexical error in line 2: invalid character '@'
-err.txt: Syntax error in line 2: unexpected number
-err.txt: Syntax error in line 3: unexpected ')', expecting number or identifier or '-' or '('
-err.txt: Semantic error in line 4: variable 'z' used before declaration
-err.txt: Semantic error in line 5: variable 'x' is already declared
-err.txt: Lexical error in line 8: invalid identifier '9abc'
-err.txt: Syntax error in line 8: unexpected '=', expecting identifier
-err.txt: Syntax error in line 9: unexpected end of file, expecting else or end

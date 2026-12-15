@@ -1,3 +1,0 @@
-===== File: err.txt =====
-No tree: the input has errors.
-
